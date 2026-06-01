@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mercado Fresco | Mapa de Produtores</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --primary: #00b894; --dark: #2d3436; --glass: rgba(255, 255, 255, 0.95); --shadow: 0 15px 35px rgba(0,0,0,0.2); }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: #1a1a1a; overflow: hidden; }
+        #map { height: 100vh; width: 100%; filter: brightness(0.9) contrast(1.1); }
+        
+        .search-container { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); z-index: 1000; width: 85%; max-width: 500px; }
+        .search-box { background: var(--glass); backdrop-filter: blur(10px); display: flex; align-items: center; padding: 15px 25px; border-radius: 50px; box-shadow: var(--shadow); }
+        .search-box input { border: none; width: 100%; outline: none; font-size: 16px; background: transparent; color: var(--dark); font-weight: 500; }
+        .nav-menu { position: absolute; top: 30px; right: 30px; z-index: 1000; display: flex; gap: 12px; }
+        .btn { padding: 12px 24px; border-radius: 50px; font-weight: 800; text-decoration: none; font-size: 12px; border: none; cursor: pointer; text-transform: uppercase; transition: 0.3s; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .btn-reg { background: var(--primary); color: white; }
+        .btn-log { background: white; color: var(--dark); }
+        .btn-panel { background: #0984e3; color: white; }
+        
+        .popup-content { min-width: 220px; padding: 5px; }
+        .product-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .stock-badge { font-size: 9px; font-weight: 900; padding: 3px 6px; border-radius: 4px; }
+        .btn-action { display: block; text-align: center; padding: 10px; margin-top: 5px; border-radius: 8px; color: white; text-decoration: none; font-weight: 700; }
+    </style>
+</head>
+<body>
+
+    <div class="search-container">
+        <div class="search-box">
+            <span>🌿</span>
+            <input type="text" id="mainSearch" placeholder="O que procura?" oninput="filtrar()">
+        </div>
+    </div>
+
+    <nav class="nav-menu" id="navMenu"></nav>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let todosProdutores = [];
+        const API_BASE = "http://127.0.0.1:5001"; 
+
+        let map = L.map('map', { zoomControl: false }).setView([39.5, -8.3], 7);
+        
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap contributors', maxZoom: 20
+        }).addTo(map);
+
+        let markers = L.layerGroup().addTo(map);
+
+        const greenIcon = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+        });
+
+        async function carregar() {
+            try {
+                const res = await fetch(`${API_BASE}/api/produtores/localizacao`);
+                if (!res.ok) throw new Error("Erro na resposta do servidor");
+                todosProdutores = await res.json();
+                render(todosProdutores);
+            } catch (e) { 
+                console.error("Erro de conexão com o servidor:", e);
+                alert("Não foi possível carregar os dados. Verifique se o servidor Python está ligado na porta 5001.");
+            }
+        }
+
+        function render(lista) {
+            markers.clearLayers();
+            lista.forEach(p => {
+                const m = L.marker([p.lat, p.lng], { icon: greenIcon });
+                const listaProdutos = (p.produtos_detalhados || []).map(pr => `
+                    <div class="product-item">
+                        <span><b>${pr.nome}</b> (${pr.preco}€)</span>
+                        <span class="stock-badge" style="background:${pr.em_stock ? '#d4f8e2' : '#ffeaa7'}; color:${pr.em_stock ? '#00b894' : '#d35400'};">
+                            ${pr.em_stock ? 'Stock' : 'Esgotado'}
+                        </span>
+                    </div>
+                `).join('');
+
+                m.bindPopup(`
+                    <div class="popup-content">
+                        <h3>🏡 ${p.nome}</h3>
+                        <div style="max-height:150px; overflow-y:auto;">${listaProdutos || 'Sem produtos.'}</div>
+                        <a href="https://wa.me/${p.whatsapp}" target="_blank" class="btn-action" style="background:#00b894;">💬 CONTACTAR</a>
+                    </div>
+                `);
+                markers.addLayer(m);
+            });
+        }
+
+        function filtrar() {
+            const termo = document.getElementById('mainSearch').value.toLowerCase();
+            const filtrados = todosProdutores.filter(p => 
+                p.nome.toLowerCase().includes(termo) || 
+                (p.produtos_detalhados || []).some(pr => pr.nome.toLowerCase().includes(termo))
+            );
+            render(filtrados);
+        }
+
+        // CORREÇÃO: Força o logout a mandar de volta para a raiz controlada pelo Flask
+        function logout() {
+            localStorage.clear();
+            window.location.href = "/"; 
+        }
+
+        function updateMenu() {
+            const pid = localStorage.getItem('produtor_id');
+            const menu = document.getElementById('navMenu');
+            
+            menu.innerHTML = pid ? 
+                `<a href="perfil_produtor.html" class="btn btn-panel">⚙️ MEU PAINEL</a>
+                 <button onclick="logout()" class="btn btn-log">SAIR</button>` :
+                `<a href="login.html" class="btn btn-log">ENTRAR</a>
+                 <a href="registo.html" class="btn btn-reg">REGISTAR</a>`;
+        }
+
+        carregar();
+        updateMenu();
+    </script>
+</body>
+</html>

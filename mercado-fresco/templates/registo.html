@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro Profissional | Mercado Fresco</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #2ecc71; --primary-dark: #27ae60; --bg: #f0f2f5; --text: #2d3436; --white: #ffffff; }
+        body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #1a1a1a 0%, #2d3436 100%); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; color: var(--text); }
+        .auth-card { background: var(--white); padding: 40px; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.1); width: 100%; max-width: 420px; text-align: center; }
+        h2 { margin: 0 0 10px 0; font-weight: 700; font-size: 28px; color: #1a1a1a; }
+        p.subtitle { color: #636e72; font-size: 15px; margin-bottom: 30px; }
+        .input-group { text-align: left; margin-bottom: 18px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #636e72; margin-left: 4px; }
+        input { width: 100%; padding: 14px 18px; border: 2px solid #edf2f7; border-radius: 14px; box-sizing: border-box; font-family: inherit; font-size: 15px; background: #f8fafc; }
+        input:focus { outline: none; border-color: var(--primary); background: var(--white); }
+        .btn-reg { width: 100%; padding: 16px; background: var(--primary); color: white; border: none; border-radius: 14px; font-weight: 700; cursor: pointer; font-size: 16px; margin-top: 10px; transition: 0.3s; }
+        .btn-reg:hover { background: var(--primary-dark); transform: translateY(-2px); }
+        .footer-links { margin-top: 25px; border-top: 1px solid #eee; padding-top: 20px; }
+        .footer-links a { color: #b2bec3; text-decoration: none; font-size: 14px; font-weight: 500; }
+        .footer-links a:hover { color: var(--primary-dark); }
+        .divider { height: 1px; background: #eee; margin: 20px 0; position: relative; }
+        .divider span { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: white; padding: 0 10px; color: #ccc; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <h2>Seja bem-vindo</h2>
+        <p class="subtitle">Crie a sua conta de produtor e apareça no mapa público.</p>
+        <div class="input-group">
+            <label>NOME DO NEGÓCIO</label>
+            <input type="text" id="nome" placeholder="Ex: Quinta das Maçãs">
+        </div>
+        <div style="display: flex; gap: 15px;">
+            <div class="input-group" style="flex: 1;">
+                <label>EMAIL</label>
+                <input type="email" id="email" placeholder="seu@email.com">
+            </div>
+            <div class="input-group" style="flex: 1;">
+                <label>PASSWORD</label>
+                <input type="password" id="pass" placeholder="••••••••">
+            </div>
+        </div>
+        <div class="divider"><span>LOCALIZAÇÃO</span></div>
+        <div class="input-group">
+            <label>RUA E NÚMERO PORTA</label>
+            <input type="text" id="rua" placeholder="Ex: Rua Direita, 12">
+        </div>
+        <div class="input-group">
+            <label>LOCALIDADE / CIDADE</label>
+            <input type="text" id="localidade" placeholder="Ex: Alpedrinha, Fundão">
+        </div>
+        <button class="btn-reg" id="btn" onclick="fazerRegistro()">REGISTAR QUINTA</button>
+        <div class="footer-links">
+            <a href="/">← Voltar para o Mapa Público</a>
+        </div>
+    </div>
+
+    <script>
+        async function buscarCoordenadas(query) {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=pt&limit=1`;
+            const res = await fetch(url, { headers: { 'User-Agent': 'MercadoFresco_App' } });
+            return await res.json();
+        }
+
+        async function fazerRegistro() {
+            const rua = document.getElementById('rua').value;
+            const localidade = document.getElementById('localidade').value;
+            const btn = document.getElementById('btn');
+
+            if(!rua || !localidade || !document.getElementById('nome').value) {
+                alert("Por favor, preencha todos os campos.");
+                return;
+            }
+
+            btn.innerText = "A LOCALIZAR NO MAPA...";
+            btn.disabled = true;
+
+            try {
+                let moradaCompleta = `${rua}, ${localidade}, Portugal`;
+                let dataGeo = await buscarCoordenadas(moradaCompleta);
+
+                if(!dataGeo || dataGeo.length === 0) {
+                    moradaCompleta = `${localidade}, Portugal`;
+                    dataGeo = await buscarCoordenadas(moradaCompleta);
+                }
+
+                if(dataGeo && dataGeo.length > 0) {
+                    const dados = {
+                        nome: document.getElementById('nome').value,
+                        email: document.getElementById('email').value,
+                        password: document.getElementById('pass').value,
+                        lat: parseFloat(dataGeo[0].lat),
+                        lng: parseFloat(dataGeo[0].lon),
+                        morada_texto: moradaCompleta,
+                        whatsapp: "" 
+                    };
+
+                    // CORREÇÃO: Porta alterada para 5001
+                    const res = await fetch('http://127.0.0.1:5001/api/produtores/registar', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(dados)
+                    });
+
+                    if(res.ok) {
+                        alert("✅ Conta criada com sucesso!");
+                        window.location.href="login.html"; // Vai para a rota do Flask
+                    } else {
+                        alert("Erro ao guardar dados. Tente outro email.");
+                    }
+                } else {
+                    alert("❌ Não conseguimos encontrar essa morada. Simplifique o nome.");
+                }
+            } catch (e) {
+                alert("Erro técnico: " + e.message);
+            } finally {
+                btn.innerText = "REGISTAR QUINTA";
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
